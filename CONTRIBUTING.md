@@ -19,7 +19,7 @@ Thanks for showing up here. This is the remote MCP server for the Agent Passport
 
 ## What makes a PR mergeable
 
-1. **Build passes.** `npm run build` succeeds with zero TypeScript errors. Railway deployment must not break — changes that affect Railway config (`nixpacks.toml`, `railway.json`, `Procfile`, env var contracts) need extra scrutiny.
+1. **Build passes.** `npm run build` succeeds with zero TypeScript errors. Railway deployment must not break — changes that affect deployment (`Dockerfile`, `Procfile`, env var contracts) need extra scrutiny. Build and deploy settings live in the Railway service configuration, not in a file in this repo.
 2. **MCP protocol conformance preserved.** Both SSE and HTTP transport handlers must continue to conform to MCP specification. Breaking MCP clients is unacceptable without a coordinated major version.
 3. **SSE lifecycle correctness.** Session open, heartbeat, clean disconnect, reconnect semantics are all load-bearing. Regressions here silently break clients.
 4. **No unbounded memory growth.** Long-lived SSE connections can leak if references accumulate; changes that touch session state need explicit reasoning about cleanup.
