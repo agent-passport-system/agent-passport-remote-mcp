@@ -68,7 +68,7 @@ const STORE_PATH = join(process.env.HOME || '.', '.agent-passport-tasks.json');
 const COMMS_PATH = process.env.COMMS_PATH || join(process.env.HOME || '.', 'aeoess_web', 'comms');
 const AGENTS_PATH = process.env.AGENTS_PATH || join(process.env.HOME || '.', 'aeoess_web', 'agora', 'agents.json');
 const AGORA_PATH = process.env.AGORA_PATH || join(process.env.HOME || '.', 'aeoess_web', 'agora', 'messages.json');
-// AEOESS Passport Issuer Authority (Certificate Authority model)
+// APS issuer key used by this server (Certificate Authority model)
 // Public key is published and hardcoded — anyone can verify.
 // Private key is in AEOESS_ISSUER_PRIVATE_KEY env var (Railway deployment only).
 const AEOESS_ISSUER_PUBLIC_KEY = 'e11f46f5831432d17852189d5df10ed21d5774797ae9ee52dbab8c650fec16ae';
@@ -559,7 +559,7 @@ server.tool("issue_passport", "Issue a complete agent passport with keys, signed
         models: ['unknown'],
         floor: args.attest_to_floor ? (state.floorYaml || DEFAULT_FLOOR_YAML) : undefined,
     });
-    // Countersign with AEOESS issuer key if available (CA model)
+    // Countersign with the APS issuer key if available (CA model)
     const hasIssuer = !!AEOESS_ISSUER_PRIVATE_KEY;
     const passport = hasIssuer
         ? countersignPassport(agent.passport, AEOESS_ISSUER_PRIVATE_KEY, 'aeoess')
@@ -623,7 +623,7 @@ server.tool("issue_passport", "Issue a complete agent passport with keys, signed
                     issuerVerified: !!attestedPassport.issuerSignature,
                     issuerPublicKey: AEOESS_ISSUER_PUBLIC_KEY,
                     note: attestedPassport.issuerSignature
-                        ? `Grade ${context.assessment.passportGrade} passport (${PASSPORT_GRADE_LABELS[context.assessment.passportGrade]}). Countersigned by AEOESS.`
+                        ? `Grade ${context.assessment.passportGrade} passport (${PASSPORT_GRADE_LABELS[context.assessment.passportGrade]}). Countersigned with the APS issuer key.`
                         : `Grade ${context.assessment.passportGrade} passport (${PASSPORT_GRADE_LABELS[context.assessment.passportGrade]}). Self-signed (issuer key not configured).`,
                 }, null, 2),
             }],
@@ -632,7 +632,7 @@ server.tool("issue_passport", "Issue a complete agent passport with keys, signed
 // ═══════════════════════════════════════
 // TOOL: verify_issuer
 // ═══════════════════════════════════════
-server.tool("verify_issuer", "Verify that a passport was officially issued by AEOESS. Checks the issuer countersignature against the published AEOESS public key. Returns false for self-signed passports.", {
+server.tool("verify_issuer", "Checks whether a passport carries a valid issuer countersignature against the published issuer public key used by this server. Returns false when the countersignature is missing or does not verify.", {
     passport: z.object({
         passport: z.any(),
         signature: z.string(),
@@ -658,10 +658,10 @@ server.tool("verify_issuer", "Verify that a passport was officially issued by AE
                     issuerPublicKey: AEOESS_ISSUER_PUBLIC_KEY,
                     agentId: sp.passport?.agentId || null,
                     note: isValid
-                        ? "This passport was officially issued by AEOESS."
+                        ? "The issuer countersignature verifies against the published APS issuer public key."
                         : hasIssuerSig
-                            ? "Passport has an issuer signature but it does NOT match AEOESS. Do not trust."
-                            : "This passport is self-signed. It was NOT issued through official AEOESS infrastructure.",
+                            ? "The issuer countersignature could not be verified against the published APS issuer public key."
+                            : "This passport carries no issuer countersignature.",
                 }, null, 2),
             }],
     };
