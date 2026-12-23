@@ -49,7 +49,7 @@
   "homepage": "https://github.com/agent-passport-system/agent-passport-mcp",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.0",
-    "agent-passport-system": "8.2.2",
+    "agent-passport-system": "8.2.6",
     "agent-passport-system-mcp": "8.1.4",
     "zod": "^4.6.6"
   },
