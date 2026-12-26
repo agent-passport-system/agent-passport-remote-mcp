@@ -1,0 +1,47 @@
+name: Production container
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "22"
+      - name: Unit tests
+        run: |
+          npm ci --include=dev
+          node --experimental-strip-types --test src/*.test.ts
+      - name: Build the image that production builds
+        run: docker build -t remote-mcp .
+      - name: The image contains one SDK, at the locked version
+        run: |
+          want=$(node -p "require('./package.json').dependencies['agent-passport-system']")
+          got=$(docker run --rm remote-mcp sh -c "find node_modules -path '*/agent-passport-system/package.json' -exec node -p 'require(\"./{}\").version' \;")
+          echo "locked $want, in the image: $got"
+          test "$got" = "$want"
+      - name: The container serves, checks its key and forwards a call
+        run: |
+          key=$(openssl rand -hex 16)
+          docker run -d --name server -p 8080:8080 -e PORT=8080 -e API_KEY="$key" -e GATEWAY_URL=http://127.0.0.1:9 remote-mcp
+          for i in $(seq 1 30); do curl -sf localhost:8080/health && break; sleep 1; done
+          body='{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}'
+          call() { curl -s -o /tmp/out -w '%{http_code}' -H 'content-type: application/json' "$@" -d "$body" localhost:8080/mcp; }
+          test "$(call)" = 401
+          test "$(call -H 'authorization: Bearer wrong')" = 403
+          test "$(call -H "authorization: Bearer $key")" = 200
+          node -e "const n=JSON.parse(require('fs').readFileSync('/tmp/out')).result.tools.length; console.log(n,'tools'); process.exit(n>0?0:1)"
+      - if: failure()
+        run: docker logs server || true
