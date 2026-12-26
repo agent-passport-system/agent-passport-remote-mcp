@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { HANDSHAKE_ID, clientRequestId, isClientResponse } from './mcp-correlate.js'
+import { HEARTBEAT_MS, StatsReport } from './stats-sync.js'
 
 const PORT = parseInt(process.env.PORT || '3001')
 const HOST = process.env.HOST || '0.0.0.0'
@@ -155,8 +156,12 @@ async function registerAgentWithGateway(mcpResponse: any) {
 // Fire-and-forget: never blocks or throws.
 // ═══════════════════════════════════════
 
+const statsReport = new StatsReport()
+
 async function syncStatsToGateway(reason: 'heartbeat' | 'shutdown' = 'heartbeat') {
   if (!GATEWAY_API_KEY) return
+  const due = statsReport.due({ passports: stats.passportsIssued, sessions: stats.totalSessions, active: sessions.size, toolCalls: stats.totalToolCalls })
+  if (due === null) return
   try {
     const payload = {
       session_id: MCP_SESSION_ID,
@@ -176,16 +181,15 @@ async function syncStatsToGateway(reason: 'heartbeat' | 'shutdown' = 'heartbeat'
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(5000),
     })
+    if (resp.ok) statsReport.accepted(due)
     console.log(`[stats-sync:${reason}] gateway status ${resp.status}`)
   } catch (err: any) {
     console.log(`[stats-sync:${reason}] failed (best-effort): ${err.message}`)
   }
 }
 
-// 5-minute heartbeat
-setInterval(() => { syncStatsToGateway('heartbeat').catch(() => {}) }, 5 * 60 * 1000)
-// Initial sync after 30s so new deploys are visible quickly
-setTimeout(() => { syncStatsToGateway('heartbeat').catch(() => {}) }, 30 * 1000)
+// Hourly, and only when a counter changed: a report wakes the gateway and its database.
+setInterval(() => { syncStatsToGateway('heartbeat').catch(() => {}) }, HEARTBEAT_MS)
 
 // ═══════════════════════════════════════
 // Cumulative stats cache — /stats fetches gateway totals once per 60s
